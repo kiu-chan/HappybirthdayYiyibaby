@@ -148,6 +148,19 @@
     }
     @keyframes blink{0%,100%{opacity:.3}50%{opacity:.7}}
 
+    /* ── TYPEWRITER CURSOR ── */
+    .tw-cursor {
+      display:inline-block;
+      width:2px; height:1.15em;
+      background:var(--pink);
+      margin-left:3px;
+      vertical-align:middle;
+      border-radius:1px;
+      box-shadow:0 0 8px var(--pink);
+      animation:cursorBlink .75s ease-in-out infinite;
+    }
+    @keyframes cursorBlink{0%,100%{opacity:1}50%{opacity:0}}
+
     /* progress dots */
     #progress {
       position:absolute; bottom:28px; left:0; right:0;
@@ -364,7 +377,7 @@
     <div class="bubble-wrap" id="b5"><div class="bubble-border"></div><div class="bubble-ripple" id="r5"></div><div class="bubble-img" id="bi5"><img src="assets/img6.jpeg" alt=""/></div></div>
     <div class="bubble-wrap" id="b6"><div class="bubble-border"></div><div class="bubble-ripple" id="r6"></div><div class="bubble-img" id="bi6"><img src="assets/img7.jpeg" alt=""/></div></div>
 
-    <div id="para-wrap" onclick="advancePara()">
+    <div id="para-wrap" onclick="handleTap()">
       <div id="para-text"></div>
       <div class="tap-hint" id="tap-hint">轻触屏幕 · 继续</div>
     </div>
@@ -567,6 +580,59 @@ const bubbleLayout = [
 let paraIdx = -1;
 let autoTimer = null;
 let transitioning = false;
+let isTyping = false;
+let typeTimer = null;
+
+// ── Typewriter engine ──
+function typeText(el, text, charDelay, onDone) {
+  clearTimeout(typeTimer);
+  isTyping = true;
+
+  // Build tokens: each char or '\n'
+  const tokens = [...text]; // Unicode-safe split
+  let i = 0;
+
+  // Prepare container: text node + cursor span
+  el.innerHTML = '';
+  const textNode = document.createElement('span');
+  textNode.style.whiteSpace = 'pre-line';
+  const cursor = document.createElement('span');
+  cursor.className = 'tw-cursor';
+  el.appendChild(textNode);
+  el.appendChild(cursor);
+  el.classList.add('visible');
+
+  function tick() {
+    if (i >= tokens.length) {
+      isTyping = false;
+      cursor.style.animation = 'none';
+      cursor.style.opacity = '0';
+      if (onDone) onDone();
+      return;
+    }
+    const ch = tokens[i++];
+    // append to textNode safely
+    if (ch === '\n') {
+      textNode.appendChild(document.createElement('br'));
+    } else {
+      textNode.appendChild(document.createTextNode(ch));
+    }
+    typeTimer = setTimeout(tick, charDelay);
+  }
+  tick();
+}
+
+// Skip remaining typing – show full text instantly
+function skipTyping(el, text) {
+  clearTimeout(typeTimer);
+  isTyping = false;
+  el.innerHTML = '';
+  const textNode = document.createElement('span');
+  textNode.style.whiteSpace = 'pre-line';
+  textNode.textContent = text;
+  el.appendChild(textNode);
+  el.classList.add('visible');
+}
 
 function initPage2(){
   // Set bubble positions
@@ -595,21 +661,35 @@ function initPage2(){
 function showPara(idx){
   paraIdx = idx;
   updateDots();
+  clearTimeout(autoTimer);
 
   const el = document.getElementById('para-text');
-  // fade out
   el.classList.remove('visible');
-  setTimeout(()=>{
-    el.style.whiteSpace = 'pre-line';
-    el.textContent = paragraphs[idx];
-    // fade in
-    requestAnimationFrame(()=>{ requestAnimationFrame(()=>{ el.classList.add('visible'); }); });
-    // pop bubble for this para (0-4 → img0-4, extra 5&6 after all)
-    if(idx < 5) popBubble(idx);
-  }, 600);
+  clearTimeout(typeTimer);
 
-  clearTimeout(autoTimer);
-  autoTimer = setTimeout(()=> advancePara(), 5500);
+  setTimeout(()=>{
+    // pop bubble simultaneously
+    if(idx < 5) popBubble(idx);
+
+    // typewriter: ~55ms per char, auto-advance 1.8s after typing done
+    typeText(el, paragraphs[idx], 55, ()=>{
+      autoTimer = setTimeout(()=> advancePara(), 1800);
+    });
+  }, 500);
+}
+
+function handleTap(){
+  if(isTyping){
+    // Skip: show full text instantly, cancel typewriter, start wait timer
+    clearTimeout(typeTimer);
+    isTyping = false;
+    const el = document.getElementById('para-text');
+    skipTyping(el, paragraphs[paraIdx]);
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(()=> advancePara(), 1800);
+  } else {
+    advancePara();
+  }
 }
 
 function advancePara(){
